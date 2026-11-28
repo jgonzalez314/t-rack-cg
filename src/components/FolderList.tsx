@@ -6,8 +6,11 @@ import { useCollection } from "@/lib/data/use-collection";
 import { ExportButton } from "./ExportButton";
 import { SyncBadge } from "./SyncBadge";
 import { useDragReorder } from "./useDragReorder";
+import { ACTION_WIDTH, useSwipeActions } from "./useSwipeActions";
+import type { Folder } from "@/lib/data/types";
 import {
   buttonClass,
+  secondaryButtonClass,
   cardClass,
   inputClass,
   labelClass,
@@ -28,8 +31,16 @@ export function FolderList() {
   const { drag, itemProps, offset } = useDragReorder(
     folders.map((f) => f.id),
     (order) => run((s) => s.reorderFolders(order)),
-    { gap: 0, noDrag: "input, select, textarea, label, [contenteditable]" },
+    {
+      gap: 0,
+      noDrag:
+        "input, select, textarea, label, [contenteditable], [data-swipe-action]",
+    },
   );
+  // Swipe a folder left to show Delete. A drag to reorder turns it off.
+  const swipe = useSwipeActions({ disabled: drag !== null });
+  /** The folder waiting for "Delete" to be confirmed. */
+  const [confirming, setConfirming] = useState<Folder | null>(null);
 
   // When the new-folder form opens, bring it into view and put the cursor in
   // the name field so the folder can be named right away.
@@ -54,6 +65,30 @@ export function FolderList() {
     }
   }
 
+  function askToDelete(folder: Folder) {
+    // An empty folder goes right away, like deleting a row in iOS. One with
+    // cards asks first, since its cards and their buys and sells go too.
+    if ((counts[folder.id] ?? 0) === 0) {
+      run((s) => s.deleteFolder(folder.id));
+      swipe.close();
+    } else {
+      // Close the row first: a tap outside an open row is swallowed, and the
+      // dialog's buttons are outside it.
+      swipe.close();
+      setConfirming(folder);
+    }
+  }
+
+  function confirmDelete() {
+    if (!confirming) return;
+    run((s) => s.deleteFolder(confirming.id));
+    setConfirming(null);
+  }
+
+  function cancelDelete() {
+    setConfirming(null);
+  }
+
   function openForm() {
     setError(null);
     setCreating(true);
@@ -73,9 +108,11 @@ export function FolderList() {
           <h2 className={labelClass}>Folders</h2>
           {folders.length > 0 && <ExportButton store={store} />}
         </div>
-        {folders.length > 1 && (
+        {folders.length > 0 && (
           <p className="px-1 text-[13px] text-muted">
-            Press and hold a folder, then drag it to change the order.
+            {folders.length > 1 &&
+              "Press and hold a folder, then drag it to change the order. "}
+            Swipe a folder left to delete it.
           </p>
         )}
         {folders.length === 0 ? (
@@ -86,51 +123,81 @@ export function FolderList() {
           <ul
             className={`rounded-2xl bg-surface shadow-tile ${drag ? "" : "overflow-hidden"}`}
           >
-            {folders.map((f, i) => (
-              <li
-                key={f.id}
-                {...itemProps(f.id)}
-                style={
-                  drag ? { transform: `translateY(${offset(i)}px)` } : undefined
-                }
-                className={`relative border-t border-divider select-none first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl [-webkit-touch-callout:none] ${
-                  drag?.id === f.id
-                    ? "z-10 scale-[1.02] cursor-grabbing rounded-2xl border-transparent bg-surface shadow-float ring-2 ring-accent/40"
-                    : drag
-                      ? "bg-surface transition-transform duration-150"
-                      : ""
-                }`}
-              >
-                <Link
-                  href={`/folder?id=${f.id}`}
-                  draggable={false}
-                  className="flex items-center gap-3 px-4 py-3 [-webkit-touch-callout:none] active:bg-sunken"
+            {folders.map((f, i) => {
+              const dragProps = itemProps(f.id);
+              const swipeProps = swipe.rowProps(f.id);
+              const x = swipe.offsetX(f.id);
+              return (
+                <li
+                  key={f.id}
+                  {...swipeProps}
+                  ref={dragProps.ref}
+                  onMouseDown={dragProps.onMouseDown}
+                  onTouchStart={(e) => {
+                    swipeProps.onTouchStart(e);
+                    dragProps.onTouchStart(e);
+                  }}
+                  style={
+                    drag
+                      ? { transform: `translateY(${offset(i)}px)` }
+                      : undefined
+                  }
+                  className={`relative touch-pan-y overflow-hidden border-t border-divider select-none first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl [-webkit-touch-callout:none] ${
+                    drag?.id === f.id
+                      ? "z-10 scale-[1.02] cursor-grabbing rounded-2xl border-transparent bg-surface shadow-float ring-2 ring-accent/40"
+                      : drag
+                        ? "bg-surface transition-transform duration-150"
+                        : ""
+                  }`}
                 >
-                  <span
-                    aria-hidden
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-lg text-accent"
+                  {x < 0 && (
+                    <button
+                      type="button"
+                      data-swipe-action
+                      onClick={() => askToDelete(f)}
+                      style={{ width: Math.max(ACTION_WIDTH, -x) }}
+                      className="absolute inset-y-0 right-0 flex items-center justify-center bg-red-600 text-[15px] font-semibold text-white"
+                    >
+                      Delete
+                    </button>
+                  )}
+                  <Link
+                    href={`/folder?id=${f.id}`}
+                    draggable={false}
+                    style={x ? { transform: `translateX(${x}px)` } : undefined}
+                    className={`relative flex items-center gap-3 bg-surface px-4 py-3 [-webkit-touch-callout:none] active:bg-sunken ${
+                      swipe.swiping(f.id)
+                        ? ""
+                        : "transition-transform duration-200 ease-out"
+                    }`}
                   >
-                    ▦
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">
-                      {f.name}
+                    <span
+                      aria-hidden
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-lg text-accent"
+                    >
+                      ▦
                     </span>
-                    {f.description && (
-                      <span className="block truncate text-[13px] text-muted">
-                        {f.description}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">
+                        {f.name}
                       </span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-[13px] text-muted tabular-nums">
-                    {counts[f.id] ?? 0} {counts[f.id] === 1 ? "card" : "cards"}
-                  </span>
-                  <span aria-hidden className="text-faint">
-                    ›
-                  </span>
-                </Link>
-              </li>
-            ))}
+                      {f.description && (
+                        <span className="block truncate text-[13px] text-muted">
+                          {f.description}
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-[13px] text-muted tabular-nums">
+                      {counts[f.id] ?? 0}{" "}
+                      {counts[f.id] === 1 ? "card" : "cards"}
+                    </span>
+                    <span aria-hidden className="text-faint">
+                      ›
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -172,6 +239,46 @@ export function FolderList() {
             </button>
           </div>
         </form>
+      )}
+
+      {confirming && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center"
+          onClick={cancelDelete}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-folder-title"
+            className={`${cardClass} flex w-full max-w-sm flex-col gap-3 py-4`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="delete-folder-title" className="text-[17px] font-semibold">
+              Delete “{confirming.name}”?
+            </h2>
+            <p className="text-[15px] text-ink-soft">
+              Its {counts[confirming.id] ?? 0}{" "}
+              {counts[confirming.id] === 1 ? "card" : "cards"} will be deleted
+              too, with their buys and sells. This can’t be undone.
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white active:opacity-90"
+              >
+                Delete folder and cards
+              </button>
+              <button
+                type="button"
+                onClick={cancelDelete}
+                className={secondaryButtonClass}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {!creating && (
