@@ -1,18 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCollection } from "@/lib/data/use-collection";
 import { ExportButton } from "./ExportButton";
 import { SyncBadge } from "./SyncBadge";
 import { useDragReorder } from "./useDragReorder";
-import { buttonClass, cardClass, inputClass, labelClass } from "./ui";
+import {
+  buttonClass,
+  cardClass,
+  inputClass,
+  labelClass,
+  linkClass,
+} from "./ui";
 
 export function FolderList() {
   const { store, status, run, syncNow } = useCollection();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const folders = store ? store.listFolders() : [];
   // Rows sit flush in one tile, so there is no gap between them. Each row is
   // a link, so a press on it may start a drag (only form fields may not).
@@ -21,6 +30,14 @@ export function FolderList() {
     (order) => run((s) => s.reorderFolders(order)),
     { gap: 0, noDrag: "input, select, textarea, label, [contenteditable]" },
   );
+
+  // When the new-folder form opens, bring it into view and put the cursor in
+  // the name field so the folder can be named right away.
+  useEffect(() => {
+    if (!creating) return;
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    nameRef.current?.focus({ preventScroll: true });
+  }, [creating]);
 
   if (!store) return <p className="mt-6 text-muted">Loading…</p>;
 
@@ -33,11 +50,22 @@ export function FolderList() {
     if (!error) {
       setName("");
       setDescription("");
+      setCreating(false);
     }
   }
 
+  function openForm() {
+    setError(null);
+    setCreating(true);
+  }
+
+  function closeForm() {
+    setError(null);
+    setCreating(false);
+  }
+
   return (
-    <section className="mt-4 flex flex-col gap-6">
+    <section className="mt-4 flex flex-col gap-6 pb-20">
       <SyncBadge status={status} onRetry={() => void syncNow()} />
 
       <div className="flex flex-col gap-2">
@@ -52,7 +80,7 @@ export function FolderList() {
         )}
         {folders.length === 0 ? (
           <p className={`${cardClass} text-muted`}>
-            No folders yet. Create one below to start adding cards.
+            No folders yet. Tap New folder to start adding cards.
           </p>
         ) : (
           <ul
@@ -107,31 +135,54 @@ export function FolderList() {
         )}
       </div>
 
-      <form
-        onSubmit={create}
-        className={`${cardClass} flex flex-col gap-2.5 py-4`}
-        aria-label="New folder"
-      >
-        <h2 className="text-[17px] font-semibold">New folder</h2>
-        <input
-          aria-label="Folder name"
-          placeholder="Folder name, like Main binder"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-        />
-        <input
-          aria-label="Description (optional)"
-          placeholder="Description (optional)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className={inputClass}
-        />
-        {error && <p className="text-sm text-neg">{error}</p>}
-        <button type="submit" className={`${buttonClass} self-start`}>
-          Create folder
+      {creating && (
+        <form
+          ref={formRef}
+          onSubmit={create}
+          className={`${cardClass} flex scroll-mt-4 flex-col gap-2.5 py-4`}
+          aria-label="New folder"
+        >
+          <h2 className="text-[17px] font-semibold">New folder</h2>
+          <input
+            ref={nameRef}
+            aria-label="Folder name"
+            placeholder="Folder name, like Main binder"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={inputClass}
+          />
+          <input
+            aria-label="Description (optional)"
+            placeholder="Description (optional)"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className={inputClass}
+          />
+          {error && <p className="text-sm text-neg">{error}</p>}
+          <div className="flex items-center gap-4">
+            <button type="submit" className={buttonClass}>
+              Create folder
+            </button>
+            <button
+              type="button"
+              onClick={closeForm}
+              className={`text-sm ${linkClass}`}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {!creating && (
+        <button
+          type="button"
+          onClick={openForm}
+          className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-accent-ink shadow-float"
+        >
+          + New folder
         </button>
-      </form>
+      )}
     </section>
   );
 }
