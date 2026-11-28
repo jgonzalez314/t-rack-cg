@@ -544,3 +544,47 @@ describe("search", () => {
     expect(store.searchCards("abc1").map((c) => c.name)).toEqual(["Pikachu"]);
   });
 });
+
+describe("editing a folder", () => {
+  it("renames a folder and changes its description, keeping its cards", () => {
+    store.addCard(raw());
+    const changes: Change[] = [];
+    // A second store on the same storage, to see the change it sends.
+    store = new LocalStore(
+      storage,
+      () => new Date("2026-11-28T00:00:00Z"),
+      () => "unused",
+      (c) => changes.push(c),
+    );
+    const folder = store.updateFolder(folderId, {
+      name: "  Main binder ",
+      description: "Vintage",
+    });
+    expect(folder).toMatchObject({
+      name: "Main binder",
+      description: "Vintage",
+    });
+    expect(store.getFolder(folderId)?.name).toBe("Main binder");
+    expect(store.listCardSummaries(folderId)).toHaveLength(1);
+    expect(changes).toEqual([
+      {
+        kind: "upsert",
+        table: "folders",
+        row: expect.objectContaining({ id: folderId, name: "Main binder" }),
+      },
+    ]);
+  });
+
+  it("clears the description when it is left empty", () => {
+    store.updateFolder(folderId, { description: "Vintage" });
+    store.updateFolder(folderId, { name: "Binder", description: "  " });
+    expect(store.getFolder(folderId)?.description).toBeNull();
+  });
+
+  it("refuses an empty name", () => {
+    expect(() => store.updateFolder(folderId, { name: "  " })).toThrow(
+      LocalStoreError,
+    );
+    expect(store.getFolder(folderId)?.name).toBe("Binder");
+  });
+});

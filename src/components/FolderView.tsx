@@ -14,6 +14,7 @@ import {
 import { CardEditForm } from "./CardEditForm";
 import { CardMoney, CardTotals, money } from "./CardMoney";
 import { ExportButton } from "./ExportButton";
+import { FolderEditForm } from "./FolderEditForm";
 import { SuggestedPrice } from "./SuggestedPrice";
 import { SyncBadge } from "./SyncBadge";
 import { useDragReorder } from "./useDragReorder";
@@ -50,6 +51,7 @@ export function FolderView() {
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [editCard, setEditCard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editingFolder, setEditingFolder] = useState(false);
   const addFormRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [prices, setPrices] = useState<Record<string, number | null>>({});
@@ -161,13 +163,35 @@ export function FolderView() {
         <Link href="/" className={backButtonClass}>
           <span aria-hidden="true">‹</span> Back to folders
         </Link>
-        <h2 className="mt-3 text-[32px] font-bold leading-tight tracking-tight">
-          {folder.name}
-        </h2>
-        <p className="text-sm text-muted">
-          {folder.description ? `${folder.description} · ` : ""}
-          {cards.length} {cards.length === 1 ? "card" : "cards"}
-        </p>
+        {editingFolder ? (
+          <div className="mt-3">
+            <FolderEditForm
+              folder={folder}
+              run={run}
+              onDone={() => setEditingFolder(false)}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="mt-3 flex items-start justify-between gap-3">
+              <h2 className="min-w-0 text-[32px] font-bold leading-tight tracking-tight break-words">
+                {folder.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingFolder(true)}
+                className={`mt-3 shrink-0 text-sm ${linkClass}`}
+                aria-label={`Edit folder ${folder.name}`}
+              >
+                Edit
+              </button>
+            </div>
+            <p className="text-sm text-muted">
+              {folder.description ? `${folder.description} · ` : ""}
+              {cards.length} {cards.length === 1 ? "card" : "cards"}
+            </p>
+          </>
+        )}
       </div>
 
       <SyncBadge status={status} onRetry={() => void syncNow()} />
