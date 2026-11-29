@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 export type MoreMenuItem = {
   label: string;
   onSelect: () => void;
+  /** Shows the item in red, for actions like delete. */
+  danger?: boolean;
 };
 
 /**
@@ -117,7 +119,11 @@ export function MoreMenu({
                 close(true);
                 item.onSelect();
               }}
-              className="flex min-h-11 w-full items-center px-4 text-left text-[15px] font-medium text-ink focus:bg-sunken focus:outline-none active:bg-sunken"
+              className={`flex min-h-11 w-full items-center px-4 text-left text-[15px] font-medium focus:bg-sunken focus:outline-none active:bg-sunken ${
+                item.danger
+                  ? `text-neg ${i > 0 ? "border-t border-divider" : ""}`
+                  : "text-ink"
+              }`}
             >
               {item.label}
             </button>

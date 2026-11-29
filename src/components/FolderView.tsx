@@ -286,10 +286,6 @@ export function FolderView() {
   }
 
   function removeFolder() {
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
     run((s) => s.deleteFolder(id));
     router.push("/");
   }
@@ -370,36 +366,75 @@ export function FolderView() {
             Cards (
             {narrowed ? `${shown.length} of ${cards.length}` : cards.length})
           </h3>
-          {cards.length > 0 && (
-            <span className="flex items-center gap-3">
-              {exportError && (
-                <span role="alert" className="text-xs text-neg">
-                  {exportError}
-                </span>
-              )}
-              {selecting ? (
-                <button
-                  type="button"
-                  onClick={stopSelecting}
-                  className={`text-sm ${linkClass}`}
-                >
-                  Done
-                </button>
-              ) : (
-                <MoreMenu
-                  label="Folder options"
-                  items={[
-                    {
-                      label: "Export folder to Excel",
-                      onSelect: exportFolder,
-                    },
-                    { label: "Bulk select", onSelect: startSelecting },
-                  ]}
-                />
-              )}
-            </span>
-          )}
+          <span className="flex items-center gap-3">
+            {exportError && (
+              <span role="alert" className="text-xs text-neg">
+                {exportError}
+              </span>
+            )}
+            {selecting ? (
+              <button
+                type="button"
+                onClick={stopSelecting}
+                className={`text-sm ${linkClass}`}
+              >
+                Done
+              </button>
+            ) : (
+              <MoreMenu
+                label="Folder options"
+                items={[
+                  ...(cards.length > 0
+                    ? [
+                        {
+                          label: "Export folder to Excel",
+                          onSelect: exportFolder,
+                        },
+                        { label: "Bulk select", onSelect: startSelecting },
+                      ]
+                    : []),
+                  {
+                    label: "Delete folder",
+                    danger: true,
+                    onSelect: () => setConfirmDelete(true),
+                  },
+                ]}
+              />
+            )}
+          </span>
         </div>
+        {confirmDelete && !selecting && (
+          <div
+            role="alertdialog"
+            aria-labelledby="delete-folder-title"
+            className="flex flex-col gap-3 rounded-2xl border border-neg/30 bg-surface px-4 py-3 shadow-tile"
+          >
+            <p id="delete-folder-title" className="text-[15px] text-ink">
+              Delete this folder and{" "}
+              {cards.length === 0
+                ? "everything in it"
+                : `its ${plural(cards.length)}`}
+              ? This can&apos;t be undone.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={removeFolder}
+                autoFocus
+                className="min-h-11 rounded-xl bg-neg-soft px-4 text-[15px] font-semibold text-neg active:opacity-80"
+              >
+                Delete folder
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="min-h-11 rounded-xl border border-line bg-surface px-4 text-[15px] font-semibold text-ink active:bg-sunken"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         {cards.length > 0 && (
           <SearchField
             value={query}
@@ -745,18 +780,6 @@ export function FolderView() {
             </button>
           </div>
         </form>
-      )}
-
-      {!selecting && (
-        <button
-          type="button"
-          onClick={removeFolder}
-          className={`self-start px-1 text-sm ${dangerLinkClass}`}
-        >
-          {confirmDelete
-            ? "Tap again to delete this folder and its cards"
-            : "Delete folder"}
-        </button>
       )}
 
       {selecting && (
