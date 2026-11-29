@@ -9,9 +9,28 @@ const XLSX_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /**
- * Downloads the collection (or one folder) as a formatted Excel file. It is
- * built in the browser from saved data, so it works offline.
+ * Builds the Excel file and starts the download. It is built in the browser
+ * from saved data, so it works offline. Throws if the file can't be built.
  */
+export function downloadExport(store: LocalStore, folderId?: string) {
+  const data = store.allData();
+  const bytes = buildWorkbook(data, {
+    folderId,
+    suggestions: savedSuggestions(data.cards),
+  });
+  const blob = new Blob([bytes as BlobPart], { type: XLSX_TYPE });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = exportFileName(folderId ? store.getFolder(folderId) : undefined);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Give the browser time to start the download before freeing it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Downloads the collection (or one folder) as a formatted Excel file. */
 export function ExportButton({
   store,
   folderId,
@@ -23,23 +42,7 @@ export function ExportButton({
 
   function download() {
     try {
-      const data = store.allData();
-      const bytes = buildWorkbook(data, {
-        folderId,
-        suggestions: savedSuggestions(data.cards),
-      });
-      const blob = new Blob([bytes as BlobPart], { type: XLSX_TYPE });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = exportFileName(
-        folderId ? store.getFolder(folderId) : undefined,
-      );
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Give the browser time to start the download before freeing it.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      downloadExport(store, folderId);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
