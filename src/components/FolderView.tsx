@@ -6,6 +6,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCollection } from "@/lib/data/use-collection";
 import { cardMatches } from "@/lib/data/local-store";
 import {
+  CARD_SORTS,
+  isCardSort,
+  setCardSort,
+  sortCards,
+  useCardSort,
+} from "@/lib/card-sort";
+import { savedSuggestions } from "@/lib/pricing/cache";
+import {
   CONDITIONS,
   GRADING_COMPANIES,
   type CardType,
@@ -71,11 +79,28 @@ export function FolderView() {
     cards.map((c) => c.id),
     (order) => run((s) => s.reorderCards(id, order)),
   );
-  // While searching, only the matching cards show and dragging is off, since
-  // moving a card among a few would scramble where the hidden ones sit.
+  const sort = useCardSort(id);
+  let savedCache: ReturnType<typeof savedSuggestions> | null = null;
+  // Read only when sorting by value, and once per render.
+  function savedPrices() {
+    return (savedCache ??= savedSuggestions(cards));
+  }
+  const sorted = sortCards(cards, sort, (c) => {
+    // A card's value: its TCGplayer suggested price when there is one, else
+    // the market value entered with its newest buy.
+    const live = prices[c.id];
+    if (live != null) return live;
+    const saved = savedPrices()[c.id]?.price;
+    if (saved != null) return saved;
+    return store?.listPurchases(c.id)[0]?.buy_price ?? null;
+  });
+  // While searching or sorting, dragging is off: with a search only some
+  // cards show, and a sort decides the order itself.
   const searching = query.trim() !== "";
-  const shown = searching ? cards.filter((c) => cardMatches(c, query)) : cards;
-  const canDrag = cards.length > 1 && !searching;
+  const shown = searching
+    ? sorted.filter((c) => cardMatches(c, query))
+    : sorted;
+  const canDrag = cards.length > 1 && !searching && sort === "custom";
 
   // When the add form opens, bring it into view and put the cursor in the
   // name field so the card can be typed right away.
@@ -254,9 +279,32 @@ export function FolderView() {
             placeholder="Search by name, number or cert"
           />
         )}
+        {cards.length > 1 && (
+          <label className="flex items-center gap-2 px-1 text-[13px] text-muted">
+            Sort
+            <select
+              value={sort}
+              onChange={(e) => {
+                if (isCardSort(e.target.value)) setCardSort(id, e.target.value);
+              }}
+              className="min-w-0 rounded-lg border border-field-line bg-field px-2 py-1 text-base font-medium text-ink"
+            >
+              {CARD_SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {canDrag && (
           <p className="px-1 text-[13px] text-muted">
             Press and hold a card, then drag it to change the order.
+          </p>
+        )}
+        {cards.length > 1 && sort !== "custom" && (
+          <p className="px-1 text-[13px] text-muted">
+            Choose Custom order to drag cards into your own order.
           </p>
         )}
         {cards.length === 0 ? (
