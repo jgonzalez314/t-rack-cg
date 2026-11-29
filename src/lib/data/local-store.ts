@@ -434,6 +434,42 @@ export class LocalStore {
       this.onChange({ kind: "upsert", table: "cards", row });
   }
 
+  /**
+   * Moves several cards to another folder, with their buys and sells. Each
+   * lands after the target folder's ordered cards, like a single move. A card
+   * the target folder already has (same raw card and condition, or the same
+   * slab cert) stays where it is. Returns the ids that moved and the ones
+   * that did not.
+   */
+  moveCards(
+    ids: string[],
+    targetFolderId: string,
+  ): { moved: string[]; skipped: string[] } {
+    if (!this.getFolder(targetFolderId))
+      throw new LocalStoreError("Folder not found");
+    const moved: string[] = [];
+    const skipped: string[] = [];
+    for (const cid of new Set(ids)) {
+      const card = this.load().cards.find((c) => c.id === cid);
+      if (!card) continue;
+      if (card.folder_id === targetFolderId) continue;
+      try {
+        this.updateCard(cid, { folder_id: targetFolderId });
+        moved.push(cid);
+      } catch (e) {
+        if (!(e instanceof LocalStoreError)) throw e;
+        skipped.push(cid);
+      }
+    }
+    return { moved, skipped };
+  }
+
+  /** Deletes several cards, with their buys and sells. */
+  deleteCards(ids: string[]) {
+    const existing = new Set(this.load().cards.map((c) => c.id));
+    for (const cid of new Set(ids)) if (existing.has(cid)) this.deleteCard(cid);
+  }
+
   deleteCard(id: string) {
     const data = this.load();
     data.cards = data.cards.filter((c) => c.id !== id);

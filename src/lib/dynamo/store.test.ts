@@ -309,6 +309,30 @@ describe("purchases and sales", () => {
     });
   });
 
+  it("moves a card to another folder with its totals, and only into the user's own folders", async () => {
+    const { c } = await binderWithCard();
+    await db.upsert("purchases", buy(c.id, 2));
+    const other = folder();
+    await db.upsert("folders", other);
+    expect(await db.upsert("cards", { ...c, folder_id: other.id })).toEqual(ok);
+    expect(table.items.get(`CARD#${c.id}`)).toMatchObject({
+      folder_id: other.id,
+      bought: 2,
+    });
+
+    // Another account's folder is in that account's partition, so to this
+    // user it does not exist and the move is refused.
+    const theirTable = new MemoryTable();
+    const theirs = new DynamoStore(theirTable, () => new Date(NOW));
+    const theirFolder = folder();
+    await theirs.upsert("folders", theirFolder);
+    expect(
+      code(await db.upsert("cards", { ...c, folder_id: theirFolder.id })),
+    ).toBe("23503");
+    expect(table.items.get(`CARD#${c.id}`)?.folder_id).toBe(other.id);
+    expect((await theirs.fetchAll()).cards).toEqual([]);
+  });
+
   it("saving the same change twice does not count it twice", async () => {
     const { c } = await binderWithCard();
     const b = buy(c.id, 2);

@@ -39,6 +39,7 @@ import { SuggestedPrice } from "./SuggestedPrice";
 import { SyncBadge } from "./SyncBadge";
 import { pendingTags, TagInput } from "./TagInput";
 import { useDragReorder } from "./useDragReorder";
+import { BulkBar } from "./BulkBar";
 import {
   backButtonClass,
   buttonClass,
@@ -79,6 +80,9 @@ export function FolderView() {
   const [editCard, setEditCard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
+  // Select mode: tap cards to pick several, then move or delete them at once.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   // Opening a folder from a search on the home screen carries the text over.
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const addFormRef = useRef<HTMLFormElement>(null);
@@ -125,7 +129,8 @@ export function FolderView() {
         (c) => cardMatches(c, query) && cardPassesFilters(c, filters),
       )
     : sorted;
-  const canDrag = cards.length > 1 && !narrowed && sort === "custom";
+  const canDrag =
+    cards.length > 1 && !narrowed && sort === "custom" && !selecting;
 
   // When the add form opens, bring it into view and put the cursor in the
   // name field so the card can be typed right away.
@@ -213,6 +218,61 @@ export function FolderView() {
     setAdding(false);
   }
 
+  function startSelecting() {
+    setSelecting(true);
+    setSelected([]);
+    setAdding(false);
+    setEditCard(null);
+    setOpenCard(null);
+    setError(null);
+    setNotice(null);
+    setConfirmDelete(false);
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected([]);
+  }
+
+  function toggle(cardId: string) {
+    setSelected((s) =>
+      s.includes(cardId) ? s.filter((x) => x !== cardId) : [...s, cardId],
+    );
+  }
+
+  // Only cards still in this folder count (another device may have moved or
+  // deleted one), in the order they are listed.
+  const picked = shown.filter((c) => selected.includes(c.id)).map((c) => c.id);
+  const allShownPicked = shown.length > 0 && picked.length === shown.length;
+  const plural = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
+
+  function moveSelected(targetId: string) {
+    const target = store!.getFolder(targetId);
+    const { error, value } = run((s) => s.moveCards(picked, targetId));
+    if (error || !value) {
+      setNotice(error ?? "Those cards could not be moved.");
+      return;
+    }
+    const { moved, skipped } = value;
+    const parts: string[] = [];
+    if (moved.length)
+      parts.push(`Moved ${plural(moved.length)} to ${target?.name}.`);
+    if (skipped.length)
+      parts.push(
+        `${plural(skipped.length)} stayed here because ${target?.name} already has ${skipped.length === 1 ? "it" : "them"}.`,
+      );
+    setNotice(parts.join(" "));
+    if (skipped.length) setSelected(skipped);
+    else stopSelecting();
+  }
+
+  function deleteSelected() {
+    const n = picked.length;
+    run((s) => s.deleteCards(picked));
+    setNotice(`Deleted ${plural(n)}.`);
+    stopSelecting();
+  }
+
   function removeFolder() {
     if (!confirmDelete) {
       setConfirmDelete(true);
@@ -226,7 +286,7 @@ export function FolderView() {
     "flex min-w-0 flex-col gap-1 text-[13px] font-medium text-ink-soft";
 
   return (
-    <section className="flex flex-col gap-5 pb-20">
+    <section className={`flex flex-col gap-5 ${selecting ? "pb-44" : "pb-20"}`}>
       <div className="flex flex-col">
         <Link href="/" className={backButtonClass}>
           <span aria-hidden="true">‹</span> Back to folders
@@ -299,7 +359,18 @@ export function FolderView() {
             {narrowed ? `${shown.length} of ${cards.length}` : cards.length})
           </h3>
           {cards.length > 0 && (
-            <ExportButton store={store} folderId={folder.id} />
+            <span className="flex items-center gap-4">
+              {!selecting && (
+                <ExportButton store={store} folderId={folder.id} />
+              )}
+              <button
+                type="button"
+                onClick={selecting ? stopSelecting : startSelecting}
+                className={`text-sm ${linkClass}`}
+              >
+                {selecting ? "Done" : "Select"}
+              </button>
+            </span>
           )}
         </div>
         {cards.length > 0 && (
@@ -345,12 +416,32 @@ export function FolderView() {
             onChange={setFilters}
           />
         )}
+        {selecting && (
+          <div className="flex items-center justify-between gap-3 px-1 text-[13px] text-muted">
+            <span aria-live="polite">
+              {picked.length
+                ? `${plural(picked.length)} selected`
+                : "Tap cards to select them."}
+            </span>
+            {shown.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelected(allShownPicked ? [] : shown.map((c) => c.id))
+                }
+                className={`text-sm ${linkClass}`}
+              >
+                {allShownPicked ? "Clear" : "Select all"}
+              </button>
+            )}
+          </div>
+        )}
         {canDrag && (
           <p className="px-1 text-[13px] text-muted">
             Press and hold a card, then drag it to change the order.
           </p>
         )}
-        {cards.length > 1 && sort !== "custom" && (
+        {cards.length > 1 && sort !== "custom" && !selecting && (
           <p className="px-1 text-[13px] text-muted">
             Choose Custom order to drag cards into your own order.
           </p>
@@ -379,101 +470,137 @@ export function FolderView() {
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
-            {shown.map((c, i) => (
-              <li
-                key={c.id}
-                {...(canDrag ? itemProps(c.id) : {})}
-                style={
-                  drag ? { transform: `translateY(${offset(i)}px)` } : undefined
-                }
-                className={`${cardClass} relative select-none [-webkit-touch-callout:none] [&_input]:select-text ${
-                  drag?.id === c.id
-                    ? "z-10 scale-[1.02] cursor-grabbing shadow-float ring-2 ring-accent/40"
-                    : drag
-                      ? "transition-transform duration-150"
-                      : ""
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5">
-                      {canDrag && <Grip />}
+            {shown.map((c, i) =>
+              selecting ? (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={selected.includes(c.id)}
+                    onClick={() => toggle(c.id)}
+                    className={`${cardClass} flex w-full items-start gap-3 text-left ${
+                      selected.includes(c.id) ? "ring-2 ring-accent" : ""
+                    }`}
+                  >
+                    <Check on={selected.includes(c.id)} />
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px] font-semibold">
                         {c.name}
                       </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+                        #{c.card_number}
+                        {c.type === "raw" ? (
+                          <span className={chipClass}>{c.condition}</span>
+                        ) : (
+                          <>
+                            <span className={gradeChipClass}>
+                              {c.grading_company} {c.grade}
+                            </span>
+                            <span>cert {c.cert_number}</span>
+                          </>
+                        )}
+                        <Tags tags={c.tags} />
+                        <span>· {c.quantity_owned} owned</span>
+                      </span>
                     </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
-                      #{c.card_number}
-                      {c.type === "raw" ? (
-                        <span className={chipClass}>{c.condition}</span>
-                      ) : (
-                        <>
-                          <span className={gradeChipClass}>
-                            {c.grading_company} {c.grade}
-                          </span>
-                          <span>cert {c.cert_number}</span>
-                        </>
-                      )}
-                      {(c.tags ?? []).map((t) => (
-                        <span key={t} className={tagChipClass}>
-                          {t}
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 gap-3 text-sm">
-                    <button
-                      type="button"
-                      aria-expanded={editCard === c.id}
-                      onClick={() =>
-                        setEditCard(editCard === c.id ? null : c.id)
-                      }
-                      className={linkClass}
-                      aria-label={`Edit ${c.name}`}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => run((s) => s.deleteCard(c.id))}
-                      className={dangerLinkClass}
-                      aria-label={`Remove ${c.name}`}
-                    >
-                      Remove
-                    </button>
-                  </span>
-                </div>
-                {editCard === c.id && (
-                  <CardEditForm
-                    store={store}
-                    card={c}
-                    tagSuggestions={allTags(store.allData().cards)}
-                    run={run}
-                    onDone={() => setEditCard(null)}
-                  />
-                )}
-                {c.type === "raw" && (
-                  <SuggestedPrice card={c} onPrice={onPrice} />
-                )}
-                <CardTotals card={c} />
-                <button
-                  type="button"
-                  aria-expanded={openCard === c.id}
-                  onClick={() => setOpenCard(openCard === c.id ? null : c.id)}
-                  className="mt-3 w-full rounded-xl bg-accent-soft py-2 text-sm font-semibold text-accent"
+                  </button>
+                </li>
+              ) : (
+                <li
+                  key={c.id}
+                  {...(canDrag ? itemProps(c.id) : {})}
+                  style={
+                    drag
+                      ? { transform: `translateY(${offset(i)}px)` }
+                      : undefined
+                  }
+                  className={`${cardClass} relative select-none [-webkit-touch-callout:none] [&_input]:select-text ${
+                    drag?.id === c.id
+                      ? "z-10 scale-[1.02] cursor-grabbing shadow-float ring-2 ring-accent/40"
+                      : drag
+                        ? "transition-transform duration-150"
+                        : ""
+                  }`}
                 >
-                  {openCard === c.id ? "Hide buys and sells" : "Buys and sells"}
-                </button>
-                {openCard === c.id && (
-                  <CardMoney
-                    store={store}
-                    card={c}
-                    run={run}
-                    suggestedPrice={prices[c.id]}
-                  />
-                )}
-              </li>
-            ))}
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5">
+                        {canDrag && <Grip />}
+                        <span className="block truncate text-[16px] font-semibold">
+                          {c.name}
+                        </span>
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+                        #{c.card_number}
+                        {c.type === "raw" ? (
+                          <span className={chipClass}>{c.condition}</span>
+                        ) : (
+                          <>
+                            <span className={gradeChipClass}>
+                              {c.grading_company} {c.grade}
+                            </span>
+                            <span>cert {c.cert_number}</span>
+                          </>
+                        )}
+                        <Tags tags={c.tags} />
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 gap-3 text-sm">
+                      <button
+                        type="button"
+                        aria-expanded={editCard === c.id}
+                        onClick={() =>
+                          setEditCard(editCard === c.id ? null : c.id)
+                        }
+                        className={linkClass}
+                        aria-label={`Edit ${c.name}`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => run((s) => s.deleteCard(c.id))}
+                        className={dangerLinkClass}
+                        aria-label={`Remove ${c.name}`}
+                      >
+                        Remove
+                      </button>
+                    </span>
+                  </div>
+                  {editCard === c.id && (
+                    <CardEditForm
+                      store={store}
+                      card={c}
+                      tagSuggestions={allTags(store.allData().cards)}
+                      run={run}
+                      onDone={() => setEditCard(null)}
+                    />
+                  )}
+                  {c.type === "raw" && (
+                    <SuggestedPrice card={c} onPrice={onPrice} />
+                  )}
+                  <CardTotals card={c} />
+                  <button
+                    type="button"
+                    aria-expanded={openCard === c.id}
+                    onClick={() => setOpenCard(openCard === c.id ? null : c.id)}
+                    className="mt-3 w-full rounded-xl bg-accent-soft py-2 text-sm font-semibold text-accent"
+                  >
+                    {openCard === c.id
+                      ? "Hide buys and sells"
+                      : "Buys and sells"}
+                  </button>
+                  {openCard === c.id && (
+                    <CardMoney
+                      store={store}
+                      card={c}
+                      run={run}
+                      suggestedPrice={prices[c.id]}
+                    />
+                  )}
+                </li>
+              ),
+            )}
           </ul>
         )}
       </div>
@@ -593,17 +720,28 @@ export function FolderView() {
         </form>
       )}
 
-      <button
-        type="button"
-        onClick={removeFolder}
-        className={`self-start px-1 text-sm ${dangerLinkClass}`}
-      >
-        {confirmDelete
-          ? "Tap again to delete this folder and its cards"
-          : "Delete folder"}
-      </button>
+      {!selecting && (
+        <button
+          type="button"
+          onClick={removeFolder}
+          className={`self-start px-1 text-sm ${dangerLinkClass}`}
+        >
+          {confirmDelete
+            ? "Tap again to delete this folder and its cards"
+            : "Delete folder"}
+        </button>
+      )}
 
-      {!adding && (
+      {selecting && (
+        <BulkBar
+          count={picked.length}
+          folders={store.listFolders().filter((f) => f.id !== id)}
+          onMove={moveSelected}
+          onDelete={deleteSelected}
+        />
+      )}
+
+      {!adding && !selecting && (
         <button
           type="button"
           onClick={openAddForm}
@@ -614,6 +752,39 @@ export function FolderView() {
       )}
     </section>
   );
+}
+
+/** Round tick shown on each card in select mode. */
+function Check({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${
+        on ? "border-accent bg-accent text-accent-ink" : "border-field-line"
+      }`}
+    >
+      {on && (
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none">
+          <path
+            d="M2.5 6.2 5 8.5l4.5-5"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** A card's tags, as small pills after its grade or condition. */
+function Tags({ tags }: { tags?: string[] }) {
+  return (tags ?? []).map((t) => (
+    <span key={t} className={tagChipClass}>
+      {t}
+    </span>
+  ));
 }
 
 /** Dotted handle beside a card's name, hinting that it can be dragged. */
