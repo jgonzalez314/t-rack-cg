@@ -40,6 +40,11 @@ export interface Card {
    * ordered ones, by name. Missing in data saved before this field existed.
    */
   sort_order?: number | null;
+  /**
+   * Free-form labels, like "Vintage" or "For trade" (see src/lib/tags.ts).
+   * Missing in data saved before tags existed, which means none.
+   */
+  tags?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -87,6 +92,7 @@ export type NewCard =
       name: string;
       card_number: string;
       condition: Condition;
+      tags?: string[];
     }
   | {
       type: "slab";
@@ -96,6 +102,7 @@ export type NewCard =
       grading_company: GradingCompany;
       grade: number;
       cert_number: string;
+      tags?: string[];
     };
 
 export type NewPurchase = Pick<

@@ -17,6 +17,7 @@ import {
   segmentClass,
   segmentItemClass,
 } from "./ui";
+import { pendingTags, TagInput } from "./TagInput";
 
 type Run = <T>(fn: (s: LocalStore) => T) => { value?: T; error?: string };
 
@@ -28,9 +29,12 @@ export function CardEditForm({
   card,
   run,
   onDone,
+  tagSuggestions,
 }: {
   store: LocalStore;
   card: Card;
+  /** Tags used on any card, offered for reuse. */
+  tagSuggestions: string[];
   run: Run;
   /** Called after saving or cancelling. */
   onDone: () => void;
@@ -45,6 +49,8 @@ export function CardEditForm({
   const [grade, setGrade] = useState(String(card.grade ?? 10));
   const [cert, setCert] = useState(card.cert_number ?? "");
   const [folderId, setFolderId] = useState(card.folder_id);
+  const [tags, setTags] = useState<string[]>(card.tags ?? []);
+  const [tagDraft, setTagDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const folders = store.listFolders();
 
@@ -56,6 +62,7 @@ export function CardEditForm({
         type,
         name,
         card_number: cardNumber,
+        tags: pendingTags(tags, tagDraft),
         ...(type === "raw"
           ? { condition }
           : {
@@ -155,6 +162,13 @@ export function CardEditForm({
           </label>
         </div>
       )}
+      <TagInput
+        tags={tags}
+        onChange={setTags}
+        suggestions={tagSuggestions}
+        draft={tagDraft}
+        onDraftChange={setTagDraft}
+      />
       {folders.length > 1 && (
         <label className={fieldLabel}>
           Folder

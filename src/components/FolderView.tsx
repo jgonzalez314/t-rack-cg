@@ -12,6 +12,15 @@ import {
   sortCards,
   useCardSort,
 } from "@/lib/card-sort";
+import {
+  cardPassesFilters,
+  filterOptions,
+  hasFilters,
+  NO_FILTERS,
+  pruneFilters,
+  type CardFilters,
+} from "@/lib/card-filter";
+import { allTags } from "@/lib/tags";
 import { savedSuggestions } from "@/lib/pricing/cache";
 import {
   CONDITIONS,
@@ -23,10 +32,12 @@ import {
 import { CardEditForm } from "./CardEditForm";
 import { CardMoney, CardTotals, money } from "./CardMoney";
 import { ExportButton } from "./ExportButton";
+import { FilterButton, FilterPanel } from "./FolderFilters";
 import { FolderEditForm } from "./FolderEditForm";
 import { SearchField } from "./SearchField";
 import { SuggestedPrice } from "./SuggestedPrice";
 import { SyncBadge } from "./SyncBadge";
+import { pendingTags, TagInput } from "./TagInput";
 import { useDragReorder } from "./useDragReorder";
 import {
   backButtonClass,
@@ -41,6 +52,7 @@ import {
   profitTone,
   segmentClass,
   segmentItemClass,
+  tagChipClass,
 } from "./ui";
 
 export function FolderView() {
@@ -56,6 +68,10 @@ export function FolderView() {
   const [company, setCompany] = useState<GradingCompany>("PSA");
   const [grade, setGrade] = useState("10");
   const [cert, setCert] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState("");
+  const [filterState, setFilters] = useState<CardFilters>(NO_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -94,13 +110,22 @@ export function FolderView() {
     if (saved != null) return saved;
     return store?.listPurchases(c.id)[0]?.buy_price ?? null;
   });
-  // While searching or sorting, dragging is off: with a search only some
-  // cards show, and a sort decides the order itself.
+  // Only offer filter choices some card in the folder has, and drop any
+  // choice that stopped matching a card (its last tag was removed, say).
+  const folderTags = allTags(cards);
+  const options = filterOptions(cards, folderTags);
+  const filters = pruneFilters(filterState, options);
+  const filtering = hasFilters(filters);
+  // While searching, filtering or sorting, dragging is off: with a search or
+  // filter only some cards show, and a sort decides the order itself.
   const searching = query.trim() !== "";
-  const shown = searching
-    ? sorted.filter((c) => cardMatches(c, query))
+  const narrowed = searching || filtering;
+  const shown = narrowed
+    ? sorted.filter(
+        (c) => cardMatches(c, query) && cardPassesFilters(c, filters),
+      )
     : sorted;
-  const canDrag = cards.length > 1 && !searching && sort === "custom";
+  const canDrag = cards.length > 1 && !narrowed && sort === "custom";
 
   // When the add form opens, bring it into view and put the cursor in the
   // name field so the card can be typed right away.
@@ -144,6 +169,7 @@ export function FolderView() {
             name,
             card_number: cardNumber,
             condition,
+            tags: pendingTags(tags, tagDraft),
           })
         : s.addCard({
             type,
@@ -153,6 +179,7 @@ export function FolderView() {
             grading_company: company,
             grade: Number(grade),
             cert_number: cert,
+            tags: pendingTags(tags, tagDraft),
           }),
     );
     setError(error ?? null);
@@ -166,9 +193,13 @@ export function FolderView() {
     setName("");
     setCardNumber("");
     setCert("");
+    setTags([]);
+    setTagDraft("");
     setAdding(false);
-    // Show the whole folder again so the new card isn't hidden by a search.
+    // Show the whole folder again so the new card isn't hidden by a search
+    // or filter.
     setQuery("");
+    setFilters(NO_FILTERS);
   }
 
   function openAddForm() {
@@ -265,7 +296,7 @@ export function FolderView() {
         <div className="flex items-center justify-between gap-3 px-1">
           <h3 className={labelClass}>
             Cards (
-            {searching ? `${shown.length} of ${cards.length}` : cards.length})
+            {narrowed ? `${shown.length} of ${cards.length}` : cards.length})
           </h3>
           {cards.length > 0 && (
             <ExportButton store={store} folderId={folder.id} />
@@ -280,22 +311,39 @@ export function FolderView() {
           />
         )}
         {cards.length > 1 && (
-          <label className="flex items-center gap-2 px-1 text-[13px] text-muted">
-            Sort
-            <select
-              value={sort}
-              onChange={(e) => {
-                if (isCardSort(e.target.value)) setCardSort(id, e.target.value);
-              }}
-              className="min-w-0 rounded-lg border border-field-line bg-field px-2 py-1 text-base font-medium text-ink"
-            >
-              {CARD_SORTS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+              Sort
+              <select
+                value={sort}
+                onChange={(e) => {
+                  if (isCardSort(e.target.value))
+                    setCardSort(id, e.target.value);
+                }}
+                className="min-w-0 rounded-lg border border-field-line bg-field px-2 py-1 text-base font-medium text-ink"
+              >
+                {CARD_SORTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <FilterButton
+              filters={filters}
+              open={filtersOpen}
+              onToggle={() => setFiltersOpen((o) => !o)}
+              controls="folder-filters"
+            />
+          </div>
+        )}
+        {cards.length > 1 && filtersOpen && (
+          <FilterPanel
+            id="folder-filters"
+            filters={filters}
+            options={options}
+            onChange={setFilters}
+          />
         )}
         {canDrag && (
           <p className="px-1 text-[13px] text-muted">
@@ -313,7 +361,21 @@ export function FolderView() {
           </p>
         ) : shown.length === 0 ? (
           <p className={`${cardClass} text-muted`}>
-            No cards in this folder match “{query.trim()}”.
+            {filtering
+              ? `No cards in this folder match ${searching ? `“${query.trim()}” and ` : ""}these filters.`
+              : `No cards in this folder match “${query.trim()}”.`}
+            {filtering && (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  onClick={() => setFilters(NO_FILTERS)}
+                  className={linkClass}
+                >
+                  Clear filters
+                </button>
+              </>
+            )}
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -352,6 +414,11 @@ export function FolderView() {
                           <span>cert {c.cert_number}</span>
                         </>
                       )}
+                      {(c.tags ?? []).map((t) => (
+                        <span key={t} className={tagChipClass}>
+                          {t}
+                        </span>
+                      ))}
                     </span>
                   </span>
                   <span className="flex shrink-0 gap-3 text-sm">
@@ -380,6 +447,7 @@ export function FolderView() {
                   <CardEditForm
                     store={store}
                     card={c}
+                    tagSuggestions={allTags(store.allData().cards)}
                     run={run}
                     onDone={() => setEditCard(null)}
                   />
@@ -502,6 +570,13 @@ export function FolderView() {
               />
             </div>
           )}
+          <TagInput
+            tags={tags}
+            onChange={setTags}
+            suggestions={allTags(store.allData().cards)}
+            draft={tagDraft}
+            onDraftChange={setTagDraft}
+          />
           {error && <p className="text-sm text-neg">{error}</p>}
           <div className="flex items-center gap-4">
             <button type="submit" className={buttonClass}>

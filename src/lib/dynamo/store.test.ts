@@ -40,6 +40,7 @@ const raw = (folder_id: string, extra: Partial<Card> = {}) => ({
   grade: null,
   cert_number: null,
   sort_order: null,
+  tags: [] as string[],
   ...stamps,
   ...extra,
 });
@@ -114,6 +115,39 @@ describe("cards", () => {
     expect(await db.upsert("cards", old)).toEqual(ok);
     const back = (await db.fetchAll()).cards.find((x) => x.id === old.id);
     expect(back?.sort_order).toBeNull();
+  });
+
+  it("saves a card's tags tidied up and refuses bad ones", async () => {
+    const { f, c } = await binderWithCard();
+    expect(
+      await db.upsert("cards", {
+        ...c,
+        tags: ["  For   trade ", "vintage", "Vintage"],
+      }),
+    ).toEqual(ok);
+    expect((await db.fetchAll()).cards[0].tags).toEqual([
+      "For trade",
+      "vintage",
+    ]);
+    for (const tags of [
+      "Vintage",
+      [1],
+      ["x".repeat(31)],
+      ["a\u0001b"],
+      Array.from({ length: 21 }, (_, i) => `t${i}`),
+    ]) {
+      expect(code(await db.upsert("cards", { ...c, tags }))).toBe("23514");
+    }
+    // Cards saved before tags existed read back with none.
+    const old = raw(f.id, { condition: "LP" }) as Record<string, unknown>;
+    delete old.tags;
+    expect(await db.upsert("cards", old)).toEqual(ok);
+    table.items.set(`CARD#${old.id}`, {
+      ...table.items.get(`CARD#${old.id}`)!,
+      tags: undefined,
+    });
+    const back = (await db.fetchAll()).cards.find((x) => x.id === old.id);
+    expect(back?.tags).toEqual([]);
   });
 
   it("refuses the same raw card twice in a folder, ignoring case, and finds the first one", async () => {
