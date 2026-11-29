@@ -3,6 +3,7 @@ import {
   LocalStore,
   LocalStoreError,
   STORAGE_KEY,
+  cardMatches,
   type Change,
   type KeyValueStorage,
 } from "./local-store";
@@ -542,6 +543,35 @@ describe("search", () => {
     expect(store.searchCards("char").map((c) => c.name)).toEqual(["Charizard"]);
     expect(store.searchCards("58/").map((c) => c.name)).toEqual(["Pikachu"]);
     expect(store.searchCards("abc1").map((c) => c.name)).toEqual(["Pikachu"]);
+  });
+
+  it("needs every word to match, and matches condition and grade", () => {
+    const zard = store.addCard(raw("NM"));
+    const pika = store.addCard({
+      type: "slab",
+      folder_id: folderId,
+      name: "Pikachu",
+      card_number: "58/102",
+      grading_company: "PSA",
+      grade: 10,
+      cert_number: "ABC123",
+    });
+    expect(cardMatches(zard, "  CHAR  nm ")).toBe(true);
+    expect(cardMatches(zard, "char psa")).toBe(false);
+    expect(cardMatches(pika, "pikachu psa 10")).toBe(true);
+    expect(cardMatches(pika, "#58")).toBe(true);
+    expect(cardMatches(pika, "")).toBe(true);
+  });
+
+  it("searches one folder only when given one", () => {
+    const other = store.createFolder({ name: "Trade binder" }).id;
+    store.addCard(raw());
+    store.addCard({ ...raw(), folder_id: other });
+    const inBinder = store.searchCards("char", folderId);
+    expect(inBinder).toHaveLength(1);
+    expect(inBinder[0].folder_id).toBe(folderId);
+    expect(store.searchCards("char")).toHaveLength(2);
+    expect(store.searchCards("", folderId)).toHaveLength(1);
   });
 });
 

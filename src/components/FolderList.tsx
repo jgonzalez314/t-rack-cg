@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useCollection } from "@/lib/data/use-collection";
 import { ExportButton } from "./ExportButton";
+import { SearchField } from "./SearchField";
 import { SyncBadge } from "./SyncBadge";
 import { useDragReorder } from "./useDragReorder";
 import { ACTION_WIDTH, useSwipeActions } from "./useSwipeActions";
@@ -12,6 +13,8 @@ import {
   buttonClass,
   secondaryButtonClass,
   cardClass,
+  chipClass,
+  gradeChipClass,
   inputClass,
   labelClass,
   linkClass,
@@ -23,6 +26,7 @@ export function FolderList() {
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const folders = store ? store.listFolders() : [];
@@ -53,6 +57,10 @@ export function FolderList() {
   if (!store) return <p className="mt-6 text-muted">Loading…</p>;
 
   const counts = store.countCardsByFolder();
+  const hasCards = Object.values(counts).some((n) => n > 0);
+  const searching = hasCards && query.trim() !== "";
+  const results = searching ? store.searchCards(query) : [];
+  const folderName = new Map(folders.map((f) => [f.id, f.name]));
 
   function create(e: React.FormEvent) {
     e.preventDefault();
@@ -103,7 +111,69 @@ export function FolderList() {
     <section className="mt-4 flex flex-col gap-6 pb-20">
       <SyncBadge status={status} onRetry={() => void syncNow()} />
 
-      <div className="flex flex-col gap-2">
+      {hasCards && (
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label="Search all folders"
+          placeholder="Search your cards"
+        />
+      )}
+
+      {searching && (
+        <div className="flex flex-col gap-2">
+          <h2 className={`px-1 ${labelClass}`}>
+            {results.length} {results.length === 1 ? "match" : "matches"}
+          </h2>
+          {results.length === 0 ? (
+            <p className={`${cardClass} text-muted`}>
+              You don&apos;t have a card matching “{query.trim()}” in any
+              folder.
+            </p>
+          ) : (
+            <ul className="overflow-hidden rounded-2xl bg-surface shadow-tile">
+              {results.map((c) => (
+                <li
+                  key={c.id}
+                  className="border-t border-divider first:border-t-0"
+                >
+                  <Link
+                    href={`/folder?id=${c.folder_id}&q=${encodeURIComponent(query.trim())}`}
+                    className="flex items-center gap-3 px-4 py-3 active:bg-sunken"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">
+                        {c.name}
+                      </span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+                        #{c.card_number}
+                        {c.type === "raw" ? (
+                          <span className={chipClass}>{c.condition}</span>
+                        ) : (
+                          <span className={gradeChipClass}>
+                            {c.grading_company} {c.grade}
+                          </span>
+                        )}
+                        <span className="truncate">
+                          in {folderName.get(c.folder_id) ?? "a folder"}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[13px] text-muted tabular-nums">
+                      {c.quantity_owned} owned
+                    </span>
+                    <span aria-hidden className="text-faint">
+                      ›
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <div className={`flex flex-col gap-2 ${searching ? "hidden" : ""}`}>
         <div className="flex items-center justify-between gap-3 px-1">
           <h2 className={labelClass}>Folders</h2>
           {folders.length > 0 && <ExportButton store={store} />}

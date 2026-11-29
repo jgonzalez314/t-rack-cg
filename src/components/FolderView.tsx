@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCollection } from "@/lib/data/use-collection";
+import { cardMatches } from "@/lib/data/local-store";
 import {
   CONDITIONS,
   GRADING_COMPANIES,
@@ -15,6 +16,7 @@ import { CardEditForm } from "./CardEditForm";
 import { CardMoney, CardTotals, money } from "./CardMoney";
 import { ExportButton } from "./ExportButton";
 import { FolderEditForm } from "./FolderEditForm";
+import { SearchField } from "./SearchField";
 import { SuggestedPrice } from "./SuggestedPrice";
 import { SyncBadge } from "./SyncBadge";
 import { useDragReorder } from "./useDragReorder";
@@ -34,7 +36,8 @@ import {
 } from "./ui";
 
 export function FolderView() {
-  const id = useSearchParams().get("id") ?? "";
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
   const router = useRouter();
   const { store, status, run, syncNow } = useCollection();
 
@@ -52,6 +55,8 @@ export function FolderView() {
   const [editCard, setEditCard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
+  // Opening a folder from a search on the home screen carries the text over.
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
   const addFormRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [prices, setPrices] = useState<Record<string, number | null>>({});
@@ -66,6 +71,11 @@ export function FolderView() {
     cards.map((c) => c.id),
     (order) => run((s) => s.reorderCards(id, order)),
   );
+  // While searching, only the matching cards show and dragging is off, since
+  // moving a card among a few would scramble where the hidden ones sit.
+  const searching = query.trim() !== "";
+  const shown = searching ? cards.filter((c) => cardMatches(c, query)) : cards;
+  const canDrag = cards.length > 1 && !searching;
 
   // When the add form opens, bring it into view and put the cursor in the
   // name field so the card can be typed right away.
@@ -132,6 +142,8 @@ export function FolderView() {
     setCardNumber("");
     setCert("");
     setAdding(false);
+    // Show the whole folder again so the new card isn't hidden by a search.
+    setQuery("");
   }
 
   function openAddForm() {
@@ -226,12 +238,23 @@ export function FolderView() {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3 px-1">
-          <h3 className={labelClass}>Cards ({cards.length})</h3>
+          <h3 className={labelClass}>
+            Cards (
+            {searching ? `${shown.length} of ${cards.length}` : cards.length})
+          </h3>
           {cards.length > 0 && (
             <ExportButton store={store} folderId={folder.id} />
           )}
         </div>
-        {cards.length > 1 && (
+        {cards.length > 0 && (
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label="Search this folder"
+            placeholder="Search by name, number or cert"
+          />
+        )}
+        {canDrag && (
           <p className="px-1 text-[13px] text-muted">
             Press and hold a card, then drag it to change the order.
           </p>
@@ -240,12 +263,16 @@ export function FolderView() {
           <p className={`${cardClass} text-muted`}>
             No cards in this folder yet. Tap + Add card to add one.
           </p>
+        ) : shown.length === 0 ? (
+          <p className={`${cardClass} text-muted`}>
+            No cards in this folder match “{query.trim()}”.
+          </p>
         ) : (
           <ul className="flex flex-col gap-3">
-            {cards.map((c, i) => (
+            {shown.map((c, i) => (
               <li
                 key={c.id}
-                {...itemProps(c.id)}
+                {...(canDrag ? itemProps(c.id) : {})}
                 style={
                   drag ? { transform: `translateY(${offset(i)}px)` } : undefined
                 }
@@ -260,7 +287,7 @@ export function FolderView() {
                 <div className="flex items-start justify-between gap-3">
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5">
-                      {cards.length > 1 && <Grip />}
+                      {canDrag && <Grip />}
                       <span className="block truncate text-[16px] font-semibold">
                         {c.name}
                       </span>

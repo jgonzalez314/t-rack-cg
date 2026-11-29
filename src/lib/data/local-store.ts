@@ -588,17 +588,37 @@ export class LocalStore {
       .sort(folderId ? bySortOrder : (a, b) => a.name.localeCompare(b.name));
   }
 
-  /** Finds cards whose name, card number or cert number contains the text. */
-  searchCards(query: string): CardSummary[] {
-    const q = norm(query);
-    if (!q) return this.listCardSummaries();
-    return this.listCardSummaries().filter(
-      (c) =>
-        norm(c.name).includes(q) ||
-        norm(c.card_number).includes(q) ||
-        (c.cert_number ? norm(c.cert_number).includes(q) : false),
+  /**
+   * Finds cards matching the text (see cardMatches), in one folder or in all
+   * of them. One folder's cards come in their saved order; all cards by name.
+   */
+  searchCards(query: string, folderId?: string): CardSummary[] {
+    return this.listCardSummaries(folderId).filter((c) =>
+      cardMatches(c, query),
     );
   }
+}
+
+/**
+ * Whether a card matches what was typed in a search box. Each word must
+ * appear somewhere in the card's name, card number, cert number, condition
+ * or grade (like "PSA 10"), ignoring case, so "char 4/102" or "pikachu psa"
+ * both narrow the list. Empty text matches every card.
+ */
+export function cardMatches(card: Card, query: string): boolean {
+  const words = norm(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = norm(
+    [
+      card.name,
+      card.card_number,
+      `#${card.card_number}`,
+      card.cert_number ?? "",
+      card.condition ?? "",
+      card.grading_company ? `${card.grading_company} ${card.grade ?? ""}` : "",
+    ].join(" \u0000 "),
+  );
+  return words.every((w) => text.includes(w));
 }
 
 export function summarize(
