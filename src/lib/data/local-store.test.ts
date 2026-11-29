@@ -618,3 +618,79 @@ describe("editing a folder", () => {
     expect(store.getFolder(folderId)?.name).toBe("Binder");
   });
 });
+
+describe("bulk actions", () => {
+  it("moves several cards with their buys and sells, queuing one save each", () => {
+    const changes: Change[] = [];
+    let n = 100;
+    store = new LocalStore(
+      storage,
+      () => new Date("2026-11-10T00:00:00Z"),
+      () => `id-${++n}`,
+      (c) => changes.push(c),
+    );
+    const other = store.createFolder({ name: "Trade binder" });
+    const a = store.addCard(raw("NM"));
+    const b = store.addCard({ ...raw("LP"), name: "Blastoise" });
+    store.addPurchase({
+      card_id: a.id,
+      buy_date: "2026-11-01",
+      buy_price: 100,
+      buy_percentage: 80,
+      quantity: 2,
+    });
+    store.reorderCards(folderId, [b.id, a.id]);
+    changes.length = 0;
+
+    const result = store.moveCards([a.id, b.id], other.id);
+
+    expect(result).toEqual({ moved: [a.id, b.id], skipped: [] });
+    expect(store.listCardSummaries(folderId)).toEqual([]);
+    const there = store.listCardSummaries(other.id);
+    expect(there.map((c) => c.name)).toEqual(["Blastoise", "Charizard"]);
+    expect(there.every((c) => c.sort_order === null)).toBe(true);
+    expect(there.find((c) => c.id === a.id)?.copies_bought).toBe(2);
+    expect(changes.map((c) => c.kind === "upsert" && c.row.id)).toEqual([
+      a.id,
+      b.id,
+    ]);
+  });
+
+  it("leaves a card the target folder already has where it is", () => {
+    const other = store.createFolder({ name: "Other" });
+    const here = store.addCard(raw("NM"));
+    const fine = store.addCard(raw("LP"));
+    store.addCard({ ...raw("NM"), folder_id: other.id });
+
+    const result = store.moveCards([here.id, fine.id], other.id);
+
+    expect(result).toEqual({ moved: [fine.id], skipped: [here.id] });
+    expect(store.listCardSummaries(folderId).map((c) => c.id)).toEqual([
+      here.id,
+    ]);
+  });
+
+  it("refuses a folder that does not exist", () => {
+    const a = store.addCard(raw());
+    expect(() => store.moveCards([a.id], "nope")).toThrow(LocalStoreError);
+    expect(store.listCardSummaries(folderId)).toHaveLength(1);
+  });
+
+  it("deletes several cards and their buys and sells", () => {
+    const a = store.addCard(raw("NM"));
+    const b = store.addCard(raw("LP"));
+    const keep = store.addCard(raw("MP"));
+    store.addPurchase({
+      card_id: a.id,
+      buy_date: "2026-11-01",
+      buy_price: 10,
+      buy_percentage: 100,
+      quantity: 1,
+    });
+    store.deleteCards([a.id, b.id, "missing"]);
+    expect(store.listCardSummaries(folderId).map((c) => c.id)).toEqual([
+      keep.id,
+    ]);
+    expect(store.allData().purchases).toEqual([]);
+  });
+});
