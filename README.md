@@ -43,7 +43,8 @@ to `.env.local`.
    paste its contents and click **Run**. (Already set up? Run only the newer
    ones, such as `20261127000000_card_order.sql` and
    `20261127010000_folder_order.sql`, which save the order you drag cards
-   and folders into.)
+   and folders into, and `20261129000000_card_tags.sql`, which adds tags to
+   cards.)
 3. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
 
 ### 2. Run the app locally

@@ -221,6 +221,54 @@ describe("cards", () => {
   });
 });
 
+describe("tags", () => {
+  it("saves tidied tags on new and edited cards", () => {
+    const card = store.addCard({
+      ...raw(),
+      tags: [" Vintage ", "vintage", "For  trade"],
+    });
+    expect(card.tags).toEqual(["Vintage", "For trade"]);
+    const edited = store.updateCard(card.id, { tags: ["Binder 2"] });
+    expect(edited.tags).toEqual(["Binder 2"]);
+    expect(store.listCardSummaries(folderId)[0].tags).toEqual(["Binder 2"]);
+    expect(store.addCard({ ...raw("NM") }).tags).toEqual([]);
+  });
+
+  it("refuses too many or too long tags", () => {
+    expect(() => store.addCard({ ...raw(), tags: ["x".repeat(31)] })).toThrow(
+      LocalStoreError,
+    );
+    const card = store.addCard(raw());
+    expect(() =>
+      store.updateCard(card.id, {
+        tags: Array.from({ length: 21 }, (_, i) => `t${i}`),
+      }),
+    ).toThrow(LocalStoreError);
+  });
+
+  it("adds new tags to a raw card that is already in the folder", () => {
+    const first = store.addCard({ ...raw(), tags: ["Vintage"] });
+    const again = store.addCard({ ...raw(), tags: ["vintage", "Trade"] });
+    expect(again.id).toBe(first.id);
+    expect(again.tags).toEqual(["Vintage", "Trade"]);
+    expect(store.listCardSummaries(folderId)).toHaveLength(1);
+  });
+
+  it("reads cards saved before tags existed", () => {
+    const card = store.addCard(raw());
+    const data = JSON.parse(storage.map.get(STORAGE_KEY)!);
+    delete data.cards[0].tags;
+    storage.map.set(STORAGE_KEY, JSON.stringify(data));
+    expect(store.updateCard(card.id, { name: "Blastoise" }).tags).toEqual([]);
+  });
+
+  it("finds cards by tag in search", () => {
+    const card = store.addCard({ ...raw(), tags: ["For trade"] });
+    expect(cardMatches(card, "trade")).toBe(true);
+    expect(cardMatches(card, "vintage")).toBe(false);
+  });
+});
+
 describe("folder order", () => {
   const names = () => store.listFolders().map((f) => f.name);
 

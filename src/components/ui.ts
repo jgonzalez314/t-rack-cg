@@ -17,6 +17,16 @@ export const chipClass =
 /** Blue pill for a grade, like PSA 10. */
 export const gradeChipClass =
   "rounded-md bg-accent-soft px-1.5 py-px text-[11px] font-semibold text-accent";
+/** Outlined pill for a tag the user put on a card, like Vintage. */
+export const tagChipClass =
+  "rounded-full border border-line px-2 py-px text-[11px] font-medium text-ink-soft";
+/** A filter choice that can be turned on and off, sized for a thumb. */
+export const filterChipClass = (on: boolean) =>
+  `inline-flex min-h-9 items-center rounded-full border px-3 text-[13px] font-medium ${
+    on
+      ? "border-accent bg-accent text-accent-ink"
+      : "border-line bg-surface text-ink-soft active:bg-sunken"
+  }`;
 /** Soft blue pill for going back a level, sized for a thumb (44px tall). */
 export const backButtonClass =
   "inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl bg-accent-soft px-4 py-2 text-[15px] font-semibold text-accent active:opacity-80";

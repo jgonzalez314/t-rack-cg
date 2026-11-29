@@ -31,6 +31,7 @@ import {
   type Purchase,
   type Sale,
 } from "@/lib/data/types";
+import { normalizeTags, TagError } from "@/lib/tags";
 import { ConditionFailed, type Item, type ItemTable, type Op } from "./table";
 
 export type StoreResult =
@@ -73,6 +74,7 @@ const FIELDS = {
     "grade",
     "cert_number",
     "sort_order",
+    "tags",
     "created_at",
     "updated_at",
   ],
@@ -177,6 +179,15 @@ function sortOrder(v: unknown): number | null {
   return n;
 }
 
+function tags(v: unknown): string[] {
+  try {
+    return normalizeTags(v);
+  } catch (e) {
+    if (e instanceof TagError) throw broken(e.message);
+    throw e;
+  }
+}
+
 function cleanCard(row: Record<string, unknown>, now: string): Card {
   const base = {
     id: id(row.id, "Card"),
@@ -192,6 +203,7 @@ function cleanCard(row: Record<string, unknown>, now: string): Card {
         ? row.language.slice(0, 50)
         : "English",
     sort_order: sortOrder(row.sort_order),
+    tags: tags(row.tags),
     created_at: stamp(row.created_at, now),
     updated_at: now,
   };
@@ -390,7 +402,10 @@ export class DynamoStore {
     // A card saved while its folder was being deleted can outlive it. Leave
     // such leftovers out, as the database's cascades would have removed them.
     const folders = new Set(data.folders.map((f) => f.id));
-    data.cards = data.cards.filter((c) => folders.has(c.folder_id));
+    data.cards = data.cards
+      .filter((c) => folders.has(c.folder_id))
+      // Cards saved before tags existed have none.
+      .map((c) => ({ ...c, tags: Array.isArray(c.tags) ? c.tags : [] }));
     const cards = new Set(data.cards.map((c) => c.id));
     data.purchases = data.purchases.filter((p) => cards.has(p.card_id));
     data.sales = data.sales.filter((s) => cards.has(s.card_id));

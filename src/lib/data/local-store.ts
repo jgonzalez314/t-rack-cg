@@ -21,6 +21,7 @@ import {
   type Purchase,
   type Sale,
 } from "./types";
+import { normalizeTags, TagError } from "@/lib/tags";
 
 export const STORAGE_KEY = "t-rack-cg:data:v1";
 
@@ -60,6 +61,7 @@ export type CardChanges = Partial<
     | "grading_company"
     | "grade"
     | "cert_number"
+    | "tags"
   >
 >;
 
@@ -92,6 +94,15 @@ function requireText(value: string, field: string): string {
   const trimmed = value.trim();
   if (!trimmed) throw new LocalStoreError(`${field} is required`);
   return trimmed;
+}
+
+function checkTags(tags: unknown): string[] {
+  try {
+    return normalizeTags(tags);
+  } catch (e) {
+    if (e instanceof TagError) throw new LocalStoreError(e.message);
+    throw e;
+  }
 }
 
 function requireNonNegative(value: number, field: string) {
@@ -307,6 +318,7 @@ export class LocalStore {
       language: "English",
       // New cards go after the ones the user has put in order.
       sort_order: null,
+      tags: checkTags(input.tags),
       ...this.stamp(),
     };
     const card: Card =
@@ -337,7 +349,15 @@ export class LocalStore {
           c.language === card.language &&
           c.condition === card.condition,
       );
-      if (existing) return existing;
+      if (existing) {
+        // Tags typed for the new card are added to the one already there.
+        const tags = checkTags([
+          ...(existing.tags ?? []),
+          ...(card.tags ?? []),
+        ]);
+        if (tags.length === (existing.tags ?? []).length) return existing;
+        return this.updateCard(existing.id, { tags });
+      }
     }
 
     this.validateCard(data, card);
@@ -367,6 +387,7 @@ export class LocalStore {
     if (updated.folder_id !== old.folder_id) updated.sort_order = null;
     updated.name = requireText(updated.name, "Card name");
     updated.card_number = requireText(updated.card_number, "Card number");
+    updated.tags = checkTags(updated.tags);
     if (updated.type === "raw") {
       updated.grading_company = null;
       updated.grade = null;
@@ -637,8 +658,8 @@ export class LocalStore {
 
 /**
  * Whether a card matches what was typed in a search box. Each word must
- * appear somewhere in the card's name, card number, cert number, condition
- * or grade (like "PSA 10"), ignoring case, so "char 4/102" or "pikachu psa"
+ * appear somewhere in the card's name, card number, cert number, condition,
+ * tags or grade (like "PSA 10"), ignoring case, so "char 4/102" or "pikachu psa"
  * both narrow the list. Empty text matches every card.
  */
 export function cardMatches(card: Card, query: string): boolean {
@@ -651,6 +672,7 @@ export function cardMatches(card: Card, query: string): boolean {
       `#${card.card_number}`,
       card.cert_number ?? "",
       card.condition ?? "",
+      ...(card.tags ?? []),
       card.grading_company ? `${card.grading_company} ${card.grade ?? ""}` : "",
     ].join(" \u0000 "),
   );

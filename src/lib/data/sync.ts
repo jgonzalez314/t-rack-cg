@@ -273,7 +273,7 @@ export function supabaseBackend(client: SupabaseLike): SyncBackend {
         client
           .from("cards")
           .select(
-            `id, folder_id, type, name, card_number, game, language, condition, grading_company, grade, cert_number, sort_order, ${stamps}`,
+            `id, folder_id, type, name, card_number, game, language, condition, grading_company, grade, cert_number, sort_order, tags, ${stamps}`,
           ),
         client
           .from("purchases")
@@ -299,6 +299,7 @@ export function supabaseBackend(client: SupabaseLike): SyncBackend {
         cards: (cards as Card[]).map((c) => ({
           ...c,
           grade: c.grade === null ? null : Number(c.grade),
+          tags: c.tags ?? [],
         })),
         purchases: (purchases as Purchase[]).map((p) => ({
           ...p,
