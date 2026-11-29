@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocalMode } from "@/lib/config";
 import { allowLookup } from "@/lib/pricing/rate-limit";
+import { createClient } from "@/lib/supabase/server";
 import {
   POKEMON_TCG_API,
   buildQuery,
@@ -29,8 +31,26 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const client =
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  // Count lookups per signed-in user. The X-Forwarded-For header can be set
+  // to anything by the caller, so keying on it alone let one person get
+  // around the limit by changing it on every request. Only local mode, which
+  // has no sign-in, falls back to it.
+  let client: string;
+  if (isLocalMode) {
+    client =
+      request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  } else {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user)
+      return NextResponse.json(
+        { error: "Sign in to look up prices" },
+        { status: 401 },
+      );
+    client = `user:${user.id}`;
+  }
   if (!allowLookup(client)) {
     return NextResponse.json(
       { error: "Too many price lookups, try again in a few minutes" },

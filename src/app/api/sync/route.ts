@@ -5,6 +5,7 @@ import { dataBackend, isLocalMode } from "@/lib/config";
 import { createClient } from "@/lib/supabase/server";
 import { DynamoStore, TABLES } from "@/lib/dynamo/store";
 import { dynamoTable } from "@/lib/dynamo/table";
+import { isSameOrigin } from "@/lib/same-origin";
 import type { Card } from "@/lib/data/types";
 import type { Table } from "@/lib/data/local-store";
 
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
     return refuse(404, "DynamoDB sync is not turned on");
   const tableName = process.env.DYNAMODB_TABLE;
   if (!tableName) return refuse(500, "DYNAMODB_TABLE is not set");
+  if (!isSameOrigin(request.headers))
+    return refuse(403, "Cross-site request refused", "23514");
 
   const supabase = await createClient();
   const {
