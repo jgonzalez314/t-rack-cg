@@ -31,7 +31,8 @@ import {
 } from "@/lib/data/types";
 import { CardEditForm } from "./CardEditForm";
 import { CardMoney, CardTotals, money } from "./CardMoney";
-import { ExportButton } from "./ExportButton";
+import { downloadExport } from "./ExportButton";
+import { MoreMenu } from "./MoreMenu";
 import { FilterButton, FilterPanel } from "./FolderFilters";
 import { FolderEditForm } from "./FolderEditForm";
 import { SearchField } from "./SearchField";
@@ -83,6 +84,7 @@ export function FolderView() {
   // Select mode: tap cards to pick several, then move or delete them at once.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [exportError, setExportError] = useState<string | null>(null);
   // Opening a folder from a search on the home screen carries the text over.
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const addFormRef = useRef<HTMLFormElement>(null);
@@ -216,6 +218,16 @@ export function FolderView() {
   function closeAddForm() {
     setError(null);
     setAdding(false);
+  }
+
+  function exportFolder() {
+    try {
+      if (!store) return;
+      downloadExport(store, id);
+      setExportError(null);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : "Export failed");
+    }
   }
 
   function startSelecting() {
@@ -359,17 +371,32 @@ export function FolderView() {
             {narrowed ? `${shown.length} of ${cards.length}` : cards.length})
           </h3>
           {cards.length > 0 && (
-            <span className="flex items-center gap-4">
-              {!selecting && (
-                <ExportButton store={store} folderId={folder.id} />
+            <span className="flex items-center gap-3">
+              {exportError && (
+                <span role="alert" className="text-xs text-neg">
+                  {exportError}
+                </span>
               )}
-              <button
-                type="button"
-                onClick={selecting ? stopSelecting : startSelecting}
-                className={`text-sm ${linkClass}`}
-              >
-                {selecting ? "Done" : "Select"}
-              </button>
+              {selecting ? (
+                <button
+                  type="button"
+                  onClick={stopSelecting}
+                  className={`text-sm ${linkClass}`}
+                >
+                  Done
+                </button>
+              ) : (
+                <MoreMenu
+                  label="Folder options"
+                  items={[
+                    {
+                      label: "Export folder to Excel",
+                      onSelect: exportFolder,
+                    },
+                    { label: "Bulk select", onSelect: startSelecting },
+                  ]}
+                />
+              )}
             </span>
           )}
         </div>
