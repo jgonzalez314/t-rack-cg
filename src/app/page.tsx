@@ -1,4 +1,3 @@
-import { FeaturedCard } from "@/components/FeaturedCard";
 import { FolderList } from "@/components/FolderList";
 import { SignOutButton } from "@/components/SignOutButton";
 import { isLocalMode, isStaticPreview } from "@/lib/config";
@@ -44,8 +43,6 @@ export default async function Home() {
           Signed in as <span className="font-medium">{email}</span>.
         </p>
       )}
-
-      <FeaturedCard />
 
       <FolderList />
     </main>
