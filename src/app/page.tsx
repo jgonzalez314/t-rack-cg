@@ -1,18 +1,13 @@
+import Link from "next/link";
+import { DeleteAccountButton } from "@/components/DeleteAccountButton";
 import { FolderList } from "@/components/FolderList";
+import { SignedInAs } from "@/components/SignedInAs";
 import { SignOutButton } from "@/components/SignOutButton";
 import { isLocalMode, isStaticPreview } from "@/lib/config";
-import { createClient } from "@/lib/supabase/server";
 
-export default async function Home() {
-  let email: string | undefined;
-  if (!isLocalMode) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    email = user?.email;
-  }
-
+// No server work here, so the same page can be bundled in the iPhone app.
+// The email is read from the saved session in the browser.
+export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <header className="mb-4 flex items-center justify-between">
@@ -39,12 +34,17 @@ export default async function Home() {
           )}
         </div>
       ) : (
-        <p className="text-sm text-muted">
-          Signed in as <span className="font-medium">{email}</span>.
-        </p>
+        <SignedInAs />
       )}
 
       <FolderList />
+
+      <footer className="mt-auto flex flex-col items-center gap-3 pt-12">
+        {!isLocalMode && <DeleteAccountButton />}
+        <Link href="/privacy" className="text-[13px] text-muted underline">
+          Privacy policy
+        </Link>
+      </footer>
     </main>
   );
 }

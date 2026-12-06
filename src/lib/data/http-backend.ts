@@ -1,6 +1,7 @@
 // Sync through this app's own server (POST /api/sync), which keeps the data
 // in DynamoDB. Used when NEXT_PUBLIC_DATA_BACKEND=dynamodb.
 
+import { apiFetch } from "@/lib/api";
 import type { Card } from "./types";
 import type { Data } from "./local-store";
 import { toResult, type BackendResult, type SyncBackend } from "./sync";
@@ -16,7 +17,6 @@ async function call(body: unknown, fetcher: typeof fetch): Promise<Reply> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    credentials: "same-origin",
   });
   let reply: Reply | null = null;
   try {
@@ -38,7 +38,8 @@ function result(reply: Reply): BackendResult {
 }
 
 export function httpBackend(
-  fetcher: typeof fetch = (...a) => fetch(...a),
+  // apiFetch adds the session token and server address in the iPhone app.
+  fetcher: typeof fetch = (input, init) => apiFetch(String(input), init),
 ): SyncBackend {
   return {
     async upsert(table, row) {

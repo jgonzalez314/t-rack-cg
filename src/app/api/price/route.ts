@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isLocalMode } from "@/lib/config";
 import { allowLookup } from "@/lib/pricing/rate-limit";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestUser } from "@/lib/supabase/request-user";
+import { corsHeaders } from "@/lib/native-cors";
 import {
   POKEMON_TCG_API,
   buildQuery,
@@ -16,7 +17,22 @@ const MAX_NUMBER = 30;
 // Looks up TCGplayer prices for a raw card through the Pokemon TCG API.
 // POKEMONTCG_API_KEY is optional: without it the API allows about 1,000
 // lookups a day, with a free key 20,000.
+export function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders(request.headers),
+  });
+}
+
 export async function GET(request: NextRequest) {
+  const res = await handle(request);
+  // Lets the iPhone app read the answer.
+  for (const [k, v] of Object.entries(corsHeaders(request.headers)))
+    res.headers.set(k, v);
+  return res;
+}
+
+async function handle(request: NextRequest) {
   const name = request.nextUrl.searchParams.get("name")?.trim() ?? "";
   const number = request.nextUrl.searchParams.get("number")?.trim() ?? "";
   if (!name)
@@ -40,10 +56,7 @@ export async function GET(request: NextRequest) {
     client =
       request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
   } else {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getRequestUser(request.headers);
     if (!user)
       return NextResponse.json(
         { error: "Sign in to look up prices" },

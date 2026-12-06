@@ -200,6 +200,58 @@ To build it yourself, run `BASE_PATH=/t-rack-cg npm run build:pages` and
 serve the `out/` folder. The script sets the server-only parts (middleware,
 API routes, sign-out) aside during the build and puts them back afterwards.
 
+## iPhone app (App Store)
+
+The app also ships as an iPhone app, built with
+[Capacitor](https://capacitorjs.com). The pages are bundled inside the app
+(so it opens offline), and the Xcode project is in `ios/`.
+
+How it differs from the website:
+
+- **Sign-in** is checked on the phone (there is no middleware), and the
+  Supabase session is saved in the app.
+- **Sync, price lookups and account deletion** go to your hosted server (the
+  Vercel deploy), set with `API_BASE`. The app sends the session as a bearer
+  token, and the API routes accept it from `capacitor://localhost` only.
+- **Export to Excel** opens the iPhone Share sheet (Save to Files, AirDrop,
+  Mail).
+- Haptic taps on swipe and drag, a splash screen, and a status bar that
+  follows light and dark mode.
+
+Apple also requires two things the website now has too: **Delete my account**
+at the bottom of the home screen, and a **privacy policy** at `/privacy`.
+
+### Server setup (once)
+
+On the hosted server (Vercel), add:
+
+- `SUPABASE_SERVICE_ROLE_KEY`: from Supabase **Project Settings > API**
+  (the `service_role` key). Server only, never `NEXT_PUBLIC_`. It is what
+  lets "Delete my account" remove the Supabase user.
+- `NEXT_PUBLIC_CONTACT_EMAIL` (optional): shown on the privacy policy.
+
+### Build the app
+
+Needs Node 24 or newer (Capacitor's command line tool requires it) and, for
+the last step, a Mac with Xcode 26.
+
+```bash
+API_BASE=https://your-app.vercel.app npm run build:ios   # builds out/ and copies it into ios/
+npm run ios                                              # opens the project in Xcode
+```
+
+The Supabase keys and `NEXT_PUBLIC_DATA_BACKEND` come from `.env.local` as
+usual. Server secrets (AWS keys, the service role key) are left out of the
+app build. In Xcode, pick your team under **Signing & Capabilities**, then
+**Product > Archive** to upload to App Store Connect.
+
+Before the first upload, change `appId` in `capacitor.config.ts` (and the
+bundle id in Xcode) to your own, such as `com.yourname.trackcg`. It can't
+change after the app is published.
+
+No Mac? A cloud build service (Ionic Appflow, Capawesome Cloud or
+Codemagic) can build and upload the `ios/` project for you.
+
 ## Scripts
 
 | Command               | What it does                          |
@@ -207,6 +259,8 @@ API routes, sign-out) aside during the build and puts them back afterwards.
 | `npm run dev`         | Start the dev server                  |
 | `npm run build`       | Production build                      |
 | `npm run build:pages` | Static preview build for GitHub Pages |
+| `npm run build:ios`   | Build the iPhone app (needs API_BASE) |
+| `npm run ios`         | Open the iPhone app in Xcode          |
 | `npm run lint`        | Lint                                  |
 | `npm run typecheck`   | Type check                            |
 | `npm test`            | Unit tests                            |

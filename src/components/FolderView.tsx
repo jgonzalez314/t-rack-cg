@@ -220,10 +220,10 @@ export function FolderView() {
     setAdding(false);
   }
 
-  function exportFolder() {
+  async function exportFolder() {
     try {
       if (!store) return;
-      downloadExport(store, id);
+      await downloadExport(store, id);
       setExportError(null);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Export failed");

@@ -38,6 +38,8 @@ const securityHeaders = [
 // The GitHub Pages preview (npm run build:pages) is a static export served
 // from a sub-path. Static hosting can't send headers, so those are left out.
 const staticPreview = process.env.NEXT_PUBLIC_STATIC_PREVIEW === "true";
+// The iPhone app (npm run build:ios) is a static export too, bundled in the app.
+const nativeApp = process.env.NEXT_PUBLIC_NATIVE_APP === "true";
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const previewConfig: NextConfig = {
@@ -48,12 +50,13 @@ const previewConfig: NextConfig = {
   images: { unoptimized: true },
 };
 
-const nextConfig: NextConfig = staticPreview
-  ? { poweredByHeader: false, ...previewConfig }
-  : {
-      poweredByHeader: false,
-      headers,
-    };
+const nextConfig: NextConfig =
+  staticPreview || nativeApp
+    ? { poweredByHeader: false, ...previewConfig }
+    : {
+        poweredByHeader: false,
+        headers,
+      };
 
 async function headers() {
   return [
