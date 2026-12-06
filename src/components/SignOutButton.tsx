@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { clearThisDevice, pendingChanges } from "@/lib/data/use-collection";
+import { isNativeApp } from "@/lib/config";
+import { createClient } from "@/lib/supabase/client";
 
 /**
  * Signs out and wipes this account's folders and cards from the browser, so
@@ -33,6 +35,13 @@ export function SignOutButton() {
       return;
     }
     await clearThisDevice();
+    if (isNativeApp) {
+      // The app has no server route to sign out through: sign out here, then
+      // start over from the app's first page, which shows the sign-in form.
+      await createClient().auth.signOut();
+      window.location.replace("/");
+      return;
+    }
     form.submit();
   }
 

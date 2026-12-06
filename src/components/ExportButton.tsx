@@ -4,25 +4,30 @@ import { useState } from "react";
 import type { LocalStore } from "@/lib/data/local-store";
 import { buildWorkbook, exportFileName } from "@/lib/export/workbook";
 import { savedSuggestions } from "@/lib/pricing/cache";
+import { isNativeApp } from "@/lib/config";
+import { shareFile } from "@/lib/native";
 
 const XLSX_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /**
- * Builds the Excel file and starts the download. It is built in the browser
- * from saved data, so it works offline. Throws if the file can't be built.
+ * Builds the Excel file and starts the download (in the iPhone app, opens
+ * the Share sheet). It is built from saved data, so it works offline.
+ * Rejects if the file can't be built or shared.
  */
-export function downloadExport(store: LocalStore, folderId?: string) {
+export async function downloadExport(store: LocalStore, folderId?: string) {
   const data = store.allData();
   const bytes = buildWorkbook(data, {
     folderId,
     suggestions: savedSuggestions(data.cards),
   });
+  const name = exportFileName(folderId ? store.getFolder(folderId) : undefined);
+  if (isNativeApp) return shareFile(name, bytes);
   const blob = new Blob([bytes as BlobPart], { type: XLSX_TYPE });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = exportFileName(folderId ? store.getFolder(folderId) : undefined);
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -40,9 +45,9 @@ export function ExportButton({
 }) {
   const [error, setError] = useState<string | null>(null);
 
-  function download() {
+  async function download() {
     try {
-      downloadExport(store, folderId);
+      await downloadExport(store, folderId);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");

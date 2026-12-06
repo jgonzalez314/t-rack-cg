@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buttonClass, inputClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
@@ -107,6 +108,13 @@ export default function LoginPage() {
           ? "New here? Create an account"
           : "Already have an account? Sign in"}
       </button>
+
+      <Link
+        href="/privacy"
+        className="mt-8 text-center text-[13px] text-muted underline"
+      >
+        Privacy policy
+      </Link>
     </main>
   );
 }

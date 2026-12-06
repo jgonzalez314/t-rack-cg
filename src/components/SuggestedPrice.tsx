@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isStaticPreview } from "@/lib/config";
+import { apiFetch } from "@/lib/api";
 import type { CardSummary, Condition } from "@/lib/data/types";
 import {
   CACHE_KEY,
@@ -75,7 +76,7 @@ export function SuggestedPrice({
       name: card.name,
       number: card.card_number,
     });
-    fetch(`/api/price?${params}`)
+    apiFetch(`/api/price?${params}`)
       .then(async (res) => {
         const body = (await res.json().catch(() => null)) as
           (PriceLookup & { error?: string }) | null;

@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { NativeAuthGate } from "@/components/native/NativeAuthGate";
+import { NativeShell } from "@/components/native/NativeShell";
 import { basePath, isStaticPreview } from "@/lib/config";
 import "./globals.css";
 
@@ -38,8 +40,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased">
-        {children}
+        <NativeAuthGate>{children}</NativeAuthGate>
         <ServiceWorker />
+        <NativeShell />
       </body>
     </html>
   );

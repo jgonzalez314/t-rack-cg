@@ -27,3 +27,20 @@ export const dataBackend: "supabase" | "dynamodb" =
 export const isStaticPreview =
   process.env.NEXT_PUBLIC_STATIC_PREVIEW === "true";
 export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/**
+ * The iPhone app (Capacitor). The pages are bundled inside the app as a
+ * static export, so there is no server next to them: sign-in is checked on
+ * the phone, and sync and price lookups go to the hosted server at apiBase.
+ * Built by `npm run build:ios`.
+ */
+export const isNativeApp = process.env.NEXT_PUBLIC_NATIVE_APP === "true";
+
+/**
+ * Where the app's server lives, such as https://t-rack-cg.vercel.app. Empty
+ * on the website, where the server is the same site.
+ */
+export const apiBase = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(
+  /\/+$/,
+  "",
+);

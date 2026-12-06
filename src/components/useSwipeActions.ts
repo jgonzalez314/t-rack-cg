@@ -12,6 +12,7 @@
 //   doing what the tap would usually do.
 
 import { useEffect, useRef, useState } from "react";
+import { tapFeedback } from "@/lib/native";
 
 /** How far a row slides open, which is the action button's width. */
 export const ACTION_WIDTH = 88;
@@ -152,7 +153,9 @@ export function useSwipeActions(options: { disabled: boolean }) {
     if (!g || g.id !== id || g.mode !== "swipe") return;
     const x = g.base + g.dx;
     setLive(null);
-    setOpenId(x < -ACTION_WIDTH / 2 ? id : null);
+    const open = x < -ACTION_WIDTH / 2;
+    if (open && g.base === 0) tapFeedback();
+    setOpenId(open ? id : null);
     swallowClick.current = true;
     setTimeout(() => (swallowClick.current = false), 400);
   }

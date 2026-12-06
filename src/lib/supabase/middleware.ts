@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isLocalMode, supabaseAnonKey, supabaseUrl } from "@/lib/config";
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/privacy"];
 
 // Refreshes the Supabase session on every request and sends signed-out
 // visitors to /login.
@@ -41,6 +41,9 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
+  // API routes check the user themselves and answer 401, and the iPhone app
+  // signs in with a bearer token the session cookie check can't see.
+  if (path.startsWith("/api/")) return response;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
   if (!user && !isPublic) {

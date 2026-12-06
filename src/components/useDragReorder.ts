@@ -9,6 +9,7 @@
 // The page scrolls by itself when the item is dragged near the top or bottom
 // edge, so a card can be moved past ones that are off screen.
 
+import { tapFeedback } from "@/lib/native";
 import { useEffect, useRef, useState } from "react";
 
 /** How long to hold before the drag starts. */
@@ -173,7 +174,11 @@ function controller(
     s.shift = rect.height + options.gap;
     // Clear any text the hold started to select.
     window.getSelection()?.removeAllRanges();
-    if (s.kind === "touch") navigator.vibrate?.(10);
+    if (s.kind === "touch") {
+      // vibrate works on Android browsers; the iPhone app taps instead.
+      navigator.vibrate?.(10);
+      tapFeedback("medium");
+    }
     const scroll = () => {
       const cur = session;
       if (!cur?.active) return;

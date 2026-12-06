@@ -49,3 +49,13 @@ jobs:
         run: npm run build:pages
         env:
           BASE_PATH: /t-rack-cg
+
+      # The iPhone app's pages must keep building too. CI has no Xcode, so
+      # it only builds out/ (no "cap sync"), with placeholder keys.
+      - name: Build iPhone app pages
+        run: npm run build:ios
+        env:
+          API_BASE: https://example.com
+          SKIP_CAP_SYNC: "1"
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
